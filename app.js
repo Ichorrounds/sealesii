@@ -34,10 +34,19 @@ const art = s => /^[\w-]{11}$/.test(s.id) && !api.demo ? `<img class="art" src="
 const four = ids => `<span class="four">${[0, 0.3, 0.55, 0.8].map(k => ids[Math.floor(k * ids.length)]).filter((id, i, l) => id && l.indexOf(id) === i).map(id => art(lib.songs[id])).join('')}</span>`;
 const music = (id, list) => `https://music.youtube.com/watch?v=${encodeURIComponent(id)}${list ? '&list=' + encodeURIComponent(list) : ''}`;
 
-const naps = () => store.get(key('naps'), []).filter(n => n.until > Date.now());
-const habits = () => store.get(key('habits')) || (api.demo ? Demo.habits() : {});
+const allNaps = () => store.get(key('naps'), []), naps = () => allNaps().filter(n => n.until > Date.now());
+const putNap = n => store.set(key('naps'), [...allNaps().filter(x => x.id !== n.id && (x.until > Date.now() || (x.at || 0) > Date.now() - 30 * DAY)), n]);
+const takeout = () => store.get('takeout') || { last: store.get('history', 0), map: {} };
+// What this device has seen itself. habits() adds your YouTube history and your other devices.
+const own = () => store.get(key('habits')) || (api.demo ? Demo.habits() : {});
+const habits = () => api.demo ? own() : Transfer.join([own(), takeout().map, ...Object.values(store.get('others', {})).map(o => o.map)], store.get('forgot', {}));
+const here = () => {
+  let device = store.get('device');
+  if (!device) { device = [...crypto.getRandomValues(new Uint8Array(8))].map(b => (b % 36).toString(36)).join(''); store.set('device', device); }
+  return { device, habits: store.get('habits', {}), others: store.get('others', {}), forgot: store.get('forgot', {}), takeout: takeout(), naps: store.get('naps', []), made: store.get('made', []), binned: store.get('binned', []), client: store.get('client'), set: store.get('set') };
+};
 const mine = () => store.get(key('played'), []);
-function learn(id, part, n) { const h = habits(), got = Habits.note(h, id, part, Date.now(), n); if (got) store.set(key('habits'), h); return got; }
+function learn(id, part, n) { const h = own(), got = Habits.note(h, id, part, Date.now(), n); if (got) store.set(key('habits'), h); return got; }
 const weigh = () => { if (!set.learn) return () => 1; const h = habits(), now = Date.now(); return s => Habits.weight(h, s.id, now); };
 const times = n => (n === 1 ? 'once' : n + ' times');
 const said = h => [h[3] && 'skipped ' + times(h[3]), h[4] && 'heard to the end ' + times(h[4])].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase());
@@ -246,6 +255,19 @@ function nav() {
 function pane(k) { $('#tab-mix').dataset.pane = k; all('#panes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); }
 function show(k) { tab = k; for (const t of ['mix', 'music', 'habits', 'lost']) $('#tab-' + t).hidden = t !== k; nav(); $('main').scrollTop = 0; }
 
+// Adds a code from another device. Returns whether it worked.
+async function take(text, complain) {
+  const them = await Transfer.unpack(text);
+  if (!them) return complain('That code is not complete. Copy the whole thing again, starting with SEAL.');
+  const me = here(), next = Transfer.merge(me, them);
+  for (const k in next) if (next[k] != null && !store.set(k, next[k])) return complain('There is no room left in this browser to save that.');
+  const n = Object.keys(Transfer.join([...Object.values(them.habits).map(h => h.map), them.takeout.map], next.forgot)).length;
+  all('dialog').forEach(d => d.open && d.close());
+  if (api.demo) { act.setup(); return toast('Added. Now tap Connect to sign in'); }
+  if (!me.set && next.set) set = Object.assign(base(), next.set);
+  drawAll(); toast(n ? `Added habits for ${many(n, 'song')}` : 'Added. There were no habits in it yet');
+}
+
 const act = {
   tab: b => { const k = b.dataset.k; show(k); $(`nav [data-k=${k}]`).focus(); if (k === 'lost' && lib?.gone.some(g => g.unread)) { lib.gone.forEach(g => delete g.unread); if (!api.demo) store.set('lib', lib); } },
   here: () => { if (!mix.length) return toast('Pick a playlist with some songs first.'); return playHere(); },
@@ -253,7 +275,7 @@ const act = {
   pskip: () => { if (!deck?.eng) return; const s = deck.list[deck.i], got = deck.began && heard(deck.eng.part()); if (got === 'skip') toast(`Noted. You'll hear “${s.name}” less often`); return move(1); },
   less: b => { learn(b.dataset.id, 0, 3); $('#sheet').close(); drawHabits(); toast("You'll hear it less often"); },
   more2: b => { learn(b.dataset.id, 1, 3); $('#sheet').close(); drawHabits(); toast("You'll hear it more often"); },
-  unlearn: b => { const h = habits(); delete h[b.dataset.id]; store.set(key('habits'), h); $('#sheet').close(); drawHabits(); toast('Forgotten. It has a clean slate'); },
+  unlearn: b => { const h = own(), id = b.dataset.id; delete h[id]; store.set(key('habits'), h); if (!api.demo) store.set('forgot', { ...store.get('forgot', {}), [id]: Date.now() }); $('#sheet').close(); drawHabits(); toast('Forgotten. It has a clean slate'); },
   mark: b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'), rest: b => act.mark(b),
   reviewed: b => { const rest = $('#rest').getAttribute('aria-pressed') === 'true'; let n = 0; all('#review [data-act=mark]').forEach(x => { const skip = x.getAttribute('aria-pressed') === 'true'; if (skip || rest) { learn(x.dataset.id, skip ? 0 : 1); n++; } }); reviewed(b); drawHabits(); toast(n ? 'Got it. Your next mix will use this' : 'Nothing to remember'); },
   noreview: b => { reviewed(b); drawHabits(); },
@@ -261,7 +283,16 @@ const act = {
   pane: b => pane(b.dataset.k),
   viz: () => { Viz.style = Viz.style === 'bars' ? 'waves' : 'bars'; store.set('viz', Viz.style); },
   style: b => { Viz.style = b.dataset.k; store.set('viz', Viz.style); act.settings(); },
-  settings: () => sheet(`<h1>Settings</h1><p class="soft" style="margin:0">Visualizer</p><div class="seg" style="background:var(--bg)">${[['bars', 'Bars'], ['waves', 'Waves']].map(([k, w]) => `<button data-act="style" data-k="${k}" aria-pressed="${Viz.style === k}">${w}</button>`).join('')}</div>${api.demo ? '' : go('refresh', I.again, 'Check for lost songs') + go('signout', I.out, 'Disconnect YouTube')}<p class="foot">Sealesii uses YouTube API Services. See the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>. Your library is kept only in this browser.</p>${shut}`),
+  settings: () => sheet(`<h1>Settings</h1><p class="soft" style="margin:0">Visualizer</p><div class="seg" style="background:var(--bg)">${[['bars', 'Bars'], ['waves', 'Waves']].map(([k, w]) => `<button data-act="style" data-k="${k}" aria-pressed="${Viz.style === k}">${w}</button>`).join('')}</div>${api.demo ? '' : go('refresh', I.again, 'Check for lost songs') + go('send', I.save, 'Copy my habits to another device')}${boxed ? '' : go('receive', I.less, 'Paste habits from another device')}${api.demo ? '' : go('signout', I.out, 'Disconnect YouTube')}<p class="foot">Sealesii uses YouTube API Services. See the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>. Your library is kept only in this browser.</p>${shut}`),
+  send: async () => {
+    const code = await Transfer.pack(Transfer.bundle(here()));
+    sheet(`<h1>Copy to another device</h1><p>Send yourself this code. On the other device, open Sealesii, then Settings, and choose “Paste habits from another device”.</p><textarea class="text code" id="code" readonly rows="4" aria-label="Your code"></textarea><div class="two"><button class="pill main" data-act="copycode">Copy code</button>${navigator.share ? '<button class="pill" data-act="sendcode">Send</button>' : ''}<button class="pill" data-act="close">Close</button></div><p class="foot">It holds your habits, snoozed songs, saved mixes, settings and Client ID. It doesn't include your sign-in.</p>`);
+    $('#code').value = code;
+  },
+  copycode: async () => { try { await navigator.clipboard.writeText($('#code').value); toast('Copied'); $('#sheet').close(); } catch { $('#code').select(); toast('Press and hold the code to copy it'); } },
+  sendcode: async () => { try { await navigator.share({ title: 'Sealesii code', text: $('#code').value }); } catch (e) { if (e.name !== 'AbortError') toast('That did not send. Try Copy code instead.'); } },
+  receive: () => { if ($('#setup').open) $('#setup').close(); sheet(`<h1><label for="code">Paste from another device</label></h1><p>On your other device, go to Settings and choose “Copy my habits to another device”. Paste the code here. Doing it again later is fine, because nothing gets counted twice.</p><textarea class="text code" id="code" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><p class="warn" id="codemsg" role="alert" hidden></p><div class="two"><button class="pill main" data-act="addcode">Add</button><button class="pill" data-act="close">Close</button></div>`); },
+  addcode: () => take($('#code').value, m => { $('#codemsg').hidden = false; $('#codemsg').textContent = m; }),
   rename: () => { sheet(`<h1><label for="name">Name this mix</label></h1><input class="text" id="name" maxlength="80" autocomplete="off"><div class="two"><button class="pill main" data-act="named">Done</button></div>`); $('#name').value = mixName(); $('#name').select(); },
   named: () => { set.name = $('#name').value.trim(); keep(); $('#sheet').close(); drawMix(); },
   save: () => save(), resume: () => pending && save(pending),
@@ -286,8 +317,8 @@ const act = {
       + go('less', I.less, 'Play this less', id) + go('more2', I.more, 'Play this more', id) + go('nap', I.moon, 'Snooze for 30 days', id) + (h ? go('unlearn', I.again, 'Forget my skips and listens', id) : '') + shut);
   },
   addmix: b => { const id = b.dataset.id, s = lib.songs[id] || lookup?.find(x => x.id === id); if (!lib.songs[id]) { lib.songs[id] = s; if (!api.demo) store.set('lib', lib); } set.extra.push(id); set.not = set.not.filter(x => x !== id); build(); $('#sheet').close(); toast(`Added “${s.name}” to your mix`); },
-  nap: b => { const s = lib.songs[b.dataset.id] || lookup?.find(x => x.id === b.dataset.id); store.set(key('naps'), [...naps().filter(n => n.id !== s.id), { id: s.id, name: s.name, artist: s.artist, until: Date.now() + 30 * DAY }]); set.extra = set.extra.filter(x => x !== s.id); $('#sheet').close(); build(); drawNaps(); toast(`“${s.name}” is left out of your mixes for 30 days`); },
-  wake: b => { store.set(key('naps'), naps().filter(n => n.id !== b.dataset.id)); drawNaps(); build(); },
+  nap: b => { const s = lib.songs[b.dataset.id] || lookup?.find(x => x.id === b.dataset.id); putNap({ id: s.id, name: s.name, artist: s.artist, until: Date.now() + 30 * DAY, at: Date.now() }); set.extra = set.extra.filter(x => x !== s.id); $('#sheet').close(); build(); drawNaps(); toast(`“${s.name}” is left out of your mixes for 30 days`); },
+  wake: b => { putNap({ ...naps().find(n => n.id === b.dataset.id), until: 0, at: Date.now() }); drawNaps(); build(); },
   view: b => { view = b.dataset.id; drawMusic.max = 100; drawMusic(); $('main').scrollTop = 0; },
   back: () => { view = null; drawMusic(); }, more: () => { drawMusic.max += 200; drawMusic(); },
   only: () => { set.picks = { [view]: 3 }; set.extra = []; set.not = []; set.seed++; drawSources(); build(); show('mix'); },
@@ -304,15 +335,15 @@ const act = {
   },
   forget: b => { const g = lib.gone[b.dataset.i]; lib.gone.splice(+b.dataset.i, 1); if (!api.demo) { const l = lib.lists.find(x => x.id === g.list); if (l && l.id !== 'liked') l.dead++; store.set('lib', lib); } drawLost(); },
   bin: b => { const m = made()[b.dataset.i]; sheet(`<h1>Delete this mix?</h1><p>“${esc(m.name)}” will be deleted from your YouTube playlists too.</p><div class="two"><button class="pill main" data-act="binyes" data-i="${+b.dataset.i}">Delete</button><button class="pill" data-act="close">Keep it</button></div>`); },
-  binyes: async b => { const m = made()[b.dataset.i]; try { await api.remove(m.list); } catch (e) { if (e.status !== 404) throw e; } store.set(key('made'), made().filter(x => x.at !== m.at)); $('#sheet').close(); drawMade(); build(); toast('Mix deleted'); },
+  binyes: async b => { const m = made()[b.dataset.i]; try { await api.remove(m.list); } catch (e) { if (e.status !== 404) throw e; } store.set(key('made'), made().filter(x => x.at !== m.at)); if (!api.demo) store.set('binned', [...store.get('binned', []), m.list].slice(-200)); $('#sheet').close(); drawMade(); build(); toast('Mix deleted'); },
   refresh: () => { $('#sheet').close(); return refresh(); }, setup: () => {
     const c = store.get('client'); if (!boxed && !api.demo && c) return Auth.start(c);
-    $('#cant').hidden = !boxed; $('#can').hidden = $('#conn').hidden = boxed; $('#redir').textContent = Auth.redirect(); $('#cid').value ||= c || ''; $('#setup').showModal();
+    $('#cant').hidden = !boxed; $('#can').hidden = $('#conn').hidden = boxed; $('#redir').textContent = Auth.redirect(); if (!/apps\.googleusercontent\.com$/.test($('#cid').value)) $('#cid').value = c || $('#cid').value; $('#setup').showModal();
   },
   close: b => b.closest('dialog').close(),
   copy: async () => { try { await navigator.clipboard.writeText(Auth.redirect()); toast('Copied'); } catch { getSelection().selectAllChildren($('#redir')); toast('Press and hold the address to copy it'); } },
-  connect: () => { const id = $('#cid').value.trim(), m = $('#cidmsg'); m.hidden = /^[\w-]+\.apps\.googleusercontent\.com$/.test(id); if (!m.hidden) { m.textContent = 'That doesn\'t look like a client ID. It should end in .apps.googleusercontent.com'; return; } Auth.start(id); },
-  signout: async () => { store.del('auth'); for (const k of ['lib', 'habits', 'played', 'history']) store.del(k); $('#sheet').close(); show('mix'); await open(Demo); toast('YouTube is disconnected and your library is cleared from this browser'); },
+  connect: () => { const id = $('#cid').value.trim(), m = $('#cidmsg'); if (/^SEAL[01]\./.test(id)) return take(id, t => { m.hidden = false; m.textContent = t; }); m.hidden = /^[\w-]+\.apps\.googleusercontent\.com$/.test(id); if (!m.hidden) { m.textContent = 'That doesn\'t look like a client ID. It should end in .apps.googleusercontent.com'; return; } Auth.start(id); },
+  signout: async () => { store.del('auth'); for (const k of ['lib', 'habits', 'played', 'history', 'takeout', 'others', 'forgot', 'device']) store.del(k); $('#sheet').close(); show('mix'); await open(Demo); toast('YouTube is disconnected and your library is cleared from this browser'); },
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
@@ -331,9 +362,9 @@ $('#hist').addEventListener('change', async e => {
   try {
     const rows = await Habits.read(f);
     if (!rows) return void (m.textContent = "That file has no YouTube history in JSON. If Google sent web pages (HTML), make the export again with history set to JSON.");
-    const h = habits(), r = Habits.fromHistory(h, rows, id => lib.songs[id]?.ms || 0, store.get('history', 0), mine());
-    if (!store.set('habits', h)) return void (m.textContent = 'There is no room left in this browser to remember that.');
-    store.set('history', r.last); drawHabits(); build();
+    const t = takeout(), r = Habits.fromHistory(t.map, rows, id => lib.songs[id]?.ms || 0, t.last, mine());
+    if (!store.set('takeout', { last: r.last, map: t.map })) return void (m.textContent = 'There is no room left in this browser to remember that.');
+    drawHabits(); build();
     m.textContent = r.skip + r.full ? `Found ${many(r.skip, 'skip')} and ${many(r.full, 'full listen')} of songs in your playlists.` : 'Nothing new in there for the songs in your playlists.';
   } catch (err) { console.warn(err); m.textContent = 'That file could not be read. Try downloading it again.'; }
 });

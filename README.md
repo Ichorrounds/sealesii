@@ -18,6 +18,7 @@ It is a plain web page with no server and no build step. Your library, habits an
 | `app.js` | Screens, buttons and saved settings |
 | `mix.js` | Chooses the songs for a mix |
 | `habits.js` | Remembers skips and full listens, and reads a YouTube history export |
+| `transfer.js` | Copies habits between devices with a code |
 | `viz.js` | The moving music lines |
 | `player.js` | Plays songs on the page |
 | `youtube.js` | Talks to YouTube, and holds the demo songs |
