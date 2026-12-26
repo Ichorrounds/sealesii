@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sealesii</title>
+<meta name="claude:search" content="A dark phone app that makes mixes for YouTube Music, with a moving visualizer at the top. People blend playlists into a mix of an exact length, play it or save it as a playlist, and teach it which songs they skip so those come up less. It can also snooze songs and show which ones have vanished from playlists. Opens with made-up demo songs. Also: playlist mixer, smart shuffle, lost song finder.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#130b12">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sealesii">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&family=Unbounded:wght@600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="mix">
+<header>
+  <b class="logo">Sealesii</b><span id="note" class="soft"></span>
+  <button class="link" data-act="setup" id="link">Connect YouTube</button>
+  <button class="ic" data-act="settings" aria-label="Settings" id="gear"></button>
+</header>
+
+<div id="player" hidden>
+  <div id="screen"></div>
+  <button class="viz" data-act="viz" aria-label="Change visualizer style"><canvas id="viz1"></canvas></button>
+  <div class="in">
+    <div class="pl"><div><b id="pname"></b><small id="pinfo"></small></div><button class="ic" data-act="pstop" aria-label="Stop playing here"></button></div>
+    <div class="prog"><i id="pbar"></i></div>
+    <div class="keys"><span id="pt0">0:00</span><button class="ic" data-act="pprev" aria-label="Previous song"></button><button class="disc" data-act="ptoggle" aria-label="Pause"></button><button class="ic" data-act="pskip" aria-label="Skip"></button><span id="pt1">0:00</span></div>
+  </div>
+</div>
+
+<main>
+<section id="tab-mix">
+  <div id="hero">
+    <button class="viz" data-act="viz" aria-label="Change visualizer style"><canvas id="viz0"></canvas></button>
+    <div class="name"><h1 id="title"></h1><button class="ic" data-act="rename" aria-label="Rename this mix"></button></div>
+    <p class="soft" id="sum"></p>
+    <div class="go">
+      <button class="disc" data-act="here" aria-label="Play here"></button>
+      <button class="pill main" data-act="save" id="save">Save to YouTube Music</button>
+      <button class="ic ring" data-act="shuffle" aria-label="Reshuffle"></button>
+    </div>
+    <div id="done" role="status" hidden></div>
+    <label class="len"><span id="mins"></span><input type="range" id="len" min="10" max="240" step="5" aria-label="Mix length in minutes"></label>
+    <div class="seg" id="panes"><button data-act="pane" data-k="songs">Songs</button><button data-act="pane" data-k="lists">Playlists</button></div>
+  </div>
+  <div class="panes">
+    <div id="pane-songs"><h2>Songs</h2><ol class="rows" id="songs"></ol></div>
+    <div id="pane-lists">
+      <h2>Playlists</h2><div id="sources"></div>
+      <h2 class="keep">Leave out</h2>
+      <button class="tog" data-act="opt" data-k="learn"></button>
+      <button class="tog" data-act="opt" data-k="fresh"></button>
+      <button class="tog" data-act="opt" data-k="short"></button>
+      <button class="tog" data-act="opt" data-k="spread"></button>
+    </div>
+  </div>
+</section>
+
+<section id="tab-music" hidden>
+  <h1 id="musich">Your music</h1>
+  <label class="find"><span id="findi"></span><input id="q" type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off" enterkeyhint="search"></label>
+  <div id="found"></div>
+  <div id="madebox"><h2>Mixes you've saved</h2><div id="made"></div></div>
+</section>
+
+<section id="tab-habits" hidden>
+  <h1>Your habits</h1>
+  <p class="soft">Songs you skip come up less. Songs you hear out come up more.</p>
+  <div id="review"></div>
+  <div class="panes both">
+    <div><h2>Playing less</h2><div id="less"></div></div>
+    <div><h2>Playing more</h2><div id="more"></div></div>
+  </div>
+  <h2>Snoozed</h2><div id="naps"></div>
+  <details>
+    <summary>Learn from your YouTube history</summary>
+    <p>YouTube doesn't tell other apps what you skip, but you can download your history and Sealesii will work it out from the times.</p>
+    <ol class="steps">
+      <li>Open <a href="https://takeout.google.com/" target="_blank" rel="noopener">takeout.google.com</a>, deselect everything, then tick YouTube and YouTube Music.</li>
+      <li>Under the formats button, set history to JSON. Under the data button, keep only history.</li>
+      <li>Create the export. When Google emails you the file, choose it here. You can leave it zipped.</li>
+    </ol>
+    <label class="pill main" id="pickfile">Choose history file<input type="file" id="hist" accept=".zip,.json,application/zip,application/json"></label>
+    <p class="msg" id="histmsg" role="status">The file is read on your phone and isn't sent anywhere.</p>
+  </details>
+</section>
+
+<section id="tab-lost" hidden>
+  <h1>Lost songs</h1>
+  <p class="soft">YouTube just says “Deleted video”. Sealesii remembers what it was for 30 days, so you can find another version.</p>
+  <div id="gone"></div>
+</section>
+</main>
+
+<nav id="nav" aria-label="Main"></nav>
+<div id="toast" role="status"></div>
+<dialog id="sheet" aria-label="Options"></dialog>
+<dialog id="setup" aria-labelledby="seth">
+  <h1 id="seth">Connect YouTube</h1>
+  <p id="cant" hidden>This preview can't reach YouTube. Once the app has its own web address, open it there and this button will link it to your account.</p>
+  <div id="can">
+    <p class="soft">Google asks each personal app to have its own ID. You do this once, and it's easier on a computer.</p>
+    <ol class="steps">
+      <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a>, log in and create a project. Any name will do.</li>
+      <li>Search for “YouTube Data API v3” and enable it.</li>
+      <li>Set up the consent screen for external users, and add your own Google address as a test user.</li>
+      <li>Create an OAuth client ID of the type “Web application”, with this as an authorised redirect URI:
+        <div class="copy"><code id="redir"></code><button class="pill" data-act="copy">Copy</button></div></li>
+      <li><label for="cid">Paste the client ID here. It ends in .apps.googleusercontent.com</label><input class="text" id="cid" autocomplete="off" autocapitalize="off" spellcheck="false"></li>
+    </ol>
+    <p class="soft">Google will warn you that it hasn't checked this app. That's expected, because the app is your own.</p>
+    <p class="warn" id="cidmsg" role="alert" hidden></p>
+  </div>
+  <div class="two"><button class="pill main" data-act="connect" id="conn">Connect</button><button class="pill" data-act="close">Close</button></div>
+</dialog>
+<script src="mix.js"></script>
+<script src="habits.js"></script>
+<script src="viz.js"></script>
+<script src="player.js"></script>
+<script src="youtube.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
