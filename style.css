@@ -148,3 +148,5 @@ dialog .row{margin-bottom:6px}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important}}
 textarea.text{height:auto;padding:12px 14px;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:none;border:0;display:block;overflow-wrap:anywhere}
 #already{font-size:16px;font-weight:700;color:var(--b);min-height:44px;margin-bottom:8px}
+#install{margin-inline-end:14px}
+@media(max-width:599px){#install{display:none}}

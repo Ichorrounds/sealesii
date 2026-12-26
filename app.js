@@ -268,7 +268,14 @@ async function take(text, complain) {
   drawAll(); toast(n ? `Added habits for ${many(n, 'song')}` : 'Added. There were no habits in it yet');
 }
 
+// Chrome and Edge offer this when the page can be installed as an app. Other browsers never do.
+let installer = null;
+const canInstall = e => { installer = e; $('#install').hidden = !e; };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); canInstall(e); });
+addEventListener('appinstalled', () => { canInstall(null); toast('Sealesii is installed'); });
+
 const act = {
+  install: async () => { const e = installer; if (!e) return; if ($('#sheet').open) $('#sheet').close(); canInstall(null); await e.prompt(); },
   tab: b => { const k = b.dataset.k; show(k); $(`nav [data-k=${k}]`).focus(); if (k === 'lost' && lib?.gone.some(g => g.unread)) { lib.gone.forEach(g => delete g.unread); if (!api.demo) store.set('lib', lib); } },
   here: () => { if (!mix.length) return toast('Pick a playlist with some songs first.'); return playHere(); },
   pprev: () => move(-1), ptoggle: () => deck?.eng?.toggle(), pstop: () => { stopHere(); build(); drawHabits(); },
@@ -283,7 +290,7 @@ const act = {
   pane: b => pane(b.dataset.k),
   viz: () => { Viz.style = Viz.style === 'bars' ? 'waves' : 'bars'; store.set('viz', Viz.style); },
   style: b => { Viz.style = b.dataset.k; store.set('viz', Viz.style); act.settings(); },
-  settings: () => sheet(`<h1>Settings</h1><p class="soft" style="margin:0">Visualizer</p><div class="seg" style="background:var(--bg)">${[['bars', 'Bars'], ['waves', 'Waves']].map(([k, w]) => `<button data-act="style" data-k="${k}" aria-pressed="${Viz.style === k}">${w}</button>`).join('')}</div>${api.demo ? '' : go('refresh', I.again, 'Check for lost songs') + go('send', I.save, 'Copy my habits to another device')}${boxed ? '' : go('receive', I.less, 'Paste habits from another device')}${api.demo ? '' : go('signout', I.out, 'Disconnect YouTube')}<p class="foot">Sealesii uses YouTube API Services. See the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>. Your library is kept only in this browser.</p>${shut}`),
+  settings: () => sheet(`<h1>Settings</h1><p class="soft" style="margin:0">Visualizer</p><div class="seg" style="background:var(--bg)">${[['bars', 'Bars'], ['waves', 'Waves']].map(([k, w]) => `<button data-act="style" data-k="${k}" aria-pressed="${Viz.style === k}">${w}</button>`).join('')}</div>${installer ? go('install', I.save, 'Install Sealesii on this device') : ''}${api.demo ? '' : go('refresh', I.again, 'Check for lost songs') + go('send', I.save, 'Copy my habits to another device')}${boxed ? '' : go('receive', I.less, 'Paste habits from another device')}${api.demo ? '' : go('signout', I.out, 'Disconnect YouTube')}<p class="foot">Sealesii uses YouTube API Services. See the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>. Your library is kept only in this browser.</p>${shut}`),
   send: async () => {
     const code = await Transfer.pack(Transfer.bundle(here()));
     sheet(`<h1>Copy to another device</h1><p>Send yourself this code. On the other device, open Sealesii, then Settings, and choose “Paste habits from another device”.</p><textarea class="text code" id="code" readonly rows="4" aria-label="Your code"></textarea><div class="two"><button class="pill main" data-act="copycode">Copy code</button>${navigator.share ? '<button class="pill" data-act="sendcode">Send</button>' : ''}<button class="pill" data-act="close">Close</button></div><p class="foot">It holds your habits, snoozed songs, saved mixes, settings and Client ID. It doesn't include your sign-in.</p>`);
