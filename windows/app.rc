@@ -1,0 +1,18 @@
+#include <windows.h>
+1 ICON "app.ico"
+1 24 "app.manifest"
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILETYPE VFT_APP
+{
+  BLOCK "StringFileInfo" { BLOCK "040904b0" {
+    VALUE "FileDescription", "Sealesii"
+    VALUE "ProductName", "Sealesii"
+    VALUE "FileVersion", "1.0.0.0"
+    VALUE "ProductVersion", "1.0.0.0"
+    VALUE "OriginalFilename", "Sealesii.exe"
+    VALUE "Comments", "Opens https://ichorrounds.github.io/sealesii/ in its own window"
+  } }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 }
+}

@@ -21,6 +21,7 @@ It is a plain web page with no server and no build step. Your library, habits an
 | `transfer.js` | Copies habits between devices with a code |
 | `viz.js` | The moving music lines |
 | `player.js` | Plays songs on the page |
+| `Sealesii.exe`, `windows/` | A small Windows program that opens the app in its own window, and its source |
 | `youtube.js` | Talks to YouTube, and holds the demo songs |
 
 Sealesii uses YouTube API Services and is not made by YouTube or Google.

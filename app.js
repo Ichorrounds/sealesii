@@ -268,14 +268,25 @@ async function take(text, complain) {
   drawAll(); toast(n ? `Added habits for ${many(n, 'song')}` : 'Added. There were no habits in it yet');
 }
 
-// Chrome and Edge offer this when the page can be installed as an app. Other browsers never do.
+// Chrome and Edge can install the page themselves. Other Windows browsers, such as Opera GX, get a small program to download.
 let installer = null;
-const canInstall = e => { installer = e; $('#install').hidden = !e; };
+if (/^\?app\b/.test(location.search)) try { sessionStorage.setItem('flipside-yt.app', 1); } catch {}
+const asApp = (() => { try { return !!sessionStorage.getItem('flipside-yt.app'); } catch { return false; } })() || matchMedia('(display-mode: standalone)').matches;
+const windows = !boxed && !asApp && /Windows NT/.test(navigator.userAgent);
+const getApp = () => !asApp && (installer ? 'Install app' : windows ? 'Download app' : '');
+const canInstall = e => { installer = e; $('#install').hidden = !getApp(); $('#install').textContent = getApp(); };
+canInstall(null);
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); canInstall(e); });
 addEventListener('appinstalled', () => { canInstall(null); toast('Sealesii is installed'); });
 
 const act = {
-  install: async () => { const e = installer; if (!e) return; if ($('#sheet').open) $('#sheet').close(); canInstall(null); await e.prompt(); },
+  install: async () => {
+    const e = installer;
+    if (e) { if ($('#sheet').open) $('#sheet').close(); canInstall(null); return e.prompt(); }
+    const a = Object.assign(document.createElement('a'), { href: 'Sealesii.exe', download: 'Sealesii.exe' });
+    document.body.append(a); a.click(); a.remove();
+    sheet(`<h1>Downloading Sealesii</h1><ol class="steps"><li>Open <b>Sealesii.exe</b> from your downloads.</li><li>Windows may say it protected your PC, because it doesn't know this app. Click <b>More info</b>, then <b>Run anyway</b>.</li><li>Sealesii opens in its own window. Drag the file to your desktop to keep it handy.</li></ol><p class="soft">It uses Microsoft Edge behind the scenes, so connect YouTube there rather than here. It installs nothing else and always opens the newest version.</p>${shut}`);
+  },
   tab: b => { const k = b.dataset.k; show(k); $(`nav [data-k=${k}]`).focus(); if (k === 'lost' && lib?.gone.some(g => g.unread)) { lib.gone.forEach(g => delete g.unread); if (!api.demo) store.set('lib', lib); } },
   here: () => { if (!mix.length) return toast('Pick a playlist with some songs first.'); return playHere(); },
   pprev: () => move(-1), ptoggle: () => deck?.eng?.toggle(), pstop: () => { stopHere(); build(); drawHabits(); },
@@ -290,7 +301,7 @@ const act = {
   pane: b => pane(b.dataset.k),
   viz: () => { Viz.style = Viz.style === 'bars' ? 'waves' : 'bars'; store.set('viz', Viz.style); },
   style: b => { Viz.style = b.dataset.k; store.set('viz', Viz.style); act.settings(); },
-  settings: () => sheet(`<h1>Settings</h1><p class="soft" style="margin:0">Visualizer</p><div class="seg" style="background:var(--bg)">${[['bars', 'Bars'], ['waves', 'Waves']].map(([k, w]) => `<button data-act="style" data-k="${k}" aria-pressed="${Viz.style === k}">${w}</button>`).join('')}</div>${installer ? go('install', I.save, 'Install Sealesii on this device') : ''}${api.demo ? '' : go('refresh', I.again, 'Check for lost songs') + go('send', I.save, 'Copy my habits to another device')}${boxed ? '' : go('receive', I.less, 'Paste habits from another device')}${api.demo ? '' : go('signout', I.out, 'Disconnect YouTube')}<p class="foot">Sealesii uses YouTube API Services. See the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>. Your library is kept only in this browser.</p>${shut}`),
+  settings: () => sheet(`<h1>Settings</h1><p class="soft" style="margin:0">Visualizer</p><div class="seg" style="background:var(--bg)">${[['bars', 'Bars'], ['waves', 'Waves']].map(([k, w]) => `<button data-act="style" data-k="${k}" aria-pressed="${Viz.style === k}">${w}</button>`).join('')}</div>${getApp() ? go('install', I.save, installer ? 'Install Sealesii on this device' : 'Download Sealesii for Windows') : ''}${api.demo ? '' : go('refresh', I.again, 'Check for lost songs') + go('send', I.save, 'Copy my habits to another device')}${boxed ? '' : go('receive', I.less, 'Paste habits from another device')}${api.demo ? '' : go('signout', I.out, 'Disconnect YouTube')}<p class="foot">Sealesii uses YouTube API Services. See the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>. Your library is kept only in this browser.</p>${shut}`),
   send: async () => {
     const code = await Transfer.pack(Transfer.bundle(here()));
     sheet(`<h1>Copy to another device</h1><p>Send yourself this code. On the other device, open Sealesii, then Settings, and choose “Paste habits from another device”.</p><textarea class="text code" id="code" readonly rows="4" aria-label="Your code"></textarea><div class="two"><button class="pill main" data-act="copycode">Copy code</button>${navigator.share ? '<button class="pill" data-act="sendcode">Send</button>' : ''}<button class="pill" data-act="close">Close</button></div><p class="foot">It holds your habits, snoozed songs, saved mixes, settings and Client ID. It doesn't include your sign-in.</p>`);
